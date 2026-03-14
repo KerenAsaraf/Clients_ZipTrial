@@ -1,0 +1,389 @@
+﻿@page "/Products"
+@using Clients.Model
+@using Products.Model
+@using Clients.Blazor.Services
+
+@rendermode InteractiveServer
+
+@inject ClientService ClientService
+@inject CityService CityService
+@inject CategoryService CategoryService
+@inject CompanyService CompanyService
+@inject ProductService ProductService
+@inject FileService FileService
+
+<style>
+    /* התראות צפות */
+    .floating-alert {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10000;
+        padding: 15px 30px;
+        border-radius: 8px;
+        color: white;
+        font-weight: bold;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .alert-success-custom {
+        background-color: #28a745;
+        border: 1px solid #1e7e34;
+    }
+
+    .alert-danger-custom {
+        background-color: #dc3545;
+        border: 1px solid #bd2130;
+    }
+
+    /* פופ-אפ מחיקה אדום ובמרכז */
+    .confirm-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.6);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 11000;
+    }
+
+    .confirm-box {
+        background: white;
+        padding: 40px;
+        border-radius: 15px;
+        border: 5px solid #dc3545;
+        text-align: center;
+        max-width: 500px;
+        box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+    }
+
+        .confirm-box h3 {
+            color: #dc3545;
+            font-size: 1.8rem;
+            font-weight: 800;
+            margin-bottom: 20px;
+        }
+
+    .confirm-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+    }
+
+    .yes-button {
+        background-color: #dc3545;
+        color: white;
+        border: none;
+        padding: 12px 30px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+
+    .no-button {
+        background-color: #6c757d;
+        color: white;
+        border: none;
+        padding: 12px 30px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+</style>
+
+@if (allProducts != null)
+{
+    @if (isShowPageMessage)
+    {
+        <div class="floating-alert @(pageMessage.Contains("Error") || pageMessage.Contains("Cannot") || pageMessage.Contains("required") || pageMessage.Contains("use") ? "alert-danger-custom" : "alert-success-custom")">
+            <span>@pageMessage</span>
+            <button type="button" class="btn-close btn-close-white" @onclick="ClearMessage"></button>
+        </div>
+    }
+
+    <div class="header-section">
+        <h1 class="page-title">Product Inventory</h1>
+        <div class="client-count-display">
+            Total Products: <span class="client-count">@filteredProducts.Count</span>
+        </div>
+    </div>
+
+    <div class="content-wrapper">
+        <div class="main-content-left">
+            <div class="filter-section">
+                <button class="filter-toggle-button" @onclick="() => showFilter = !showFilter">
+                    <span class="filter-icon">🔍</span>
+                    <span class="filter-text">Filter Products</span>
+                </button>
+
+                @if (showFilter)
+                {
+                    <div class="filter-controls mt-2">
+                        <input type="text" class="form-control mb-2" placeholder="Search product name..." @bind="filterName" @bind:event="oninput" @bind:after="Filter" />
+                        <div class="row mb-2">
+                            <div class="col">
+                                <select class="form-select" @bind="filterCompanyId" @bind:after="Filter">
+                                    <option value="0">All Companies</option>
+                                    @foreach (var company in allCompanies)
+                                    {
+                                        <option value="@company.Id">@company.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col">
+                                <select class="form-select" @bind="filterCategoryId" @bind:after="Filter">
+                                    <option value="0">All Categories</option>
+                                    @foreach (var category in allCategories)
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <button class="clear-filters-button w-100" @onclick="ClearFilters">Clear All Filters</button>
+                    </div>
+                }
+            </div>
+
+            <hr class="divider" />
+
+            <ul class="client-list">
+                @foreach (var product in filteredProducts)
+                {
+                    <li class="client-item">
+                        <div class="client-name-card">@product.Name</div>
+                        <div class="client-details">
+                            <span class="detail-row"><span class="detail-label">Price:</span><span class="detail-value text-success fw-bold">@product.Price NIS</span></span>
+                            <span class="detail-row"><span class="detail-label">Company:</span><span class="detail-value">@product.Company?.Name</span></span>
+                            <span class="detail-row"><span class="detail-label">Category:</span><span class="detail-value">@product.Category?.Name</span></span>
+                            <span class="detail-row"><span class="detail-label">Description:</span><span class="detail-value text-muted" style="font-size: 0.9em;">@product.Description</span></span>
+
+                            @if (!string.IsNullOrEmpty(product.Picture))
+                            {
+                                <div class="mt-2 text-center">
+                                    <img src="@($"{CurFolder4Display}/{product.Picture}")" width="120" />
+                                </div>
+                            }
+                        </div>
+                        <div class="client-actions">
+                            <button class="edit-button" @onclick="() => EditProduct(product)">✏️ Edit</button>
+                            <button class="delete-button" @onclick="() => ShowConfirmDeleteProduct(product)">🗑️ Delete</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+
+        <div class="add-edit-section">
+            <h2 class="section-title">Add / Edit Product</h2>
+            <div class="client-form-container">
+                <EditForm Model="editProduct" OnValidSubmit="SaveProduct" class="client-form">
+                    <DataAnnotationsValidator />
+                    <div class="form-field"><InputText @bind-Value="editProduct.Name" placeholder="Product Name" /></div>
+                    <div class="form-field"><InputNumber @bind-Value="editProduct.Price" placeholder="Price" /></div>
+                    <div class="form-field"><InputTextArea @bind-Value="editProduct.Description" placeholder="Product Description" rows="2" /></div>
+
+                    <div class="form-field d-flex gap-2">
+                        <select class="form-select" @bind="selectedCompanyId">
+                            <option value="-1" disabled selected>Select Company</option>
+                            @foreach (var company in allCompanies)
+                            {
+                                <option value="@company.Id">@company.Name</option>
+                            }
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => OpenSubModal(true, true)">Manage</button>
+                    </div>
+
+                    <div class="form-field d-flex gap-2">
+                        <select class="form-select" @bind="selectedCategoryId">
+                            <option value="-1" disabled selected>Select Category</option>
+                            @foreach (var category in allCategories)
+                            {
+                                <option value="@category.Id">@category.Name</option>
+                            }
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => OpenSubModal(false, true)">Manage</button>
+                    </div>
+
+                    <div class="form-field">
+                        <label class="small fw-bold">Select Image:</label>
+                        @* כאן התיקון לסייר הקבצים *@
+                        <InputFile OnChange="HandleSelectedFile" class="form-control" accept=".jpg,.jpeg,.png" />
+                    </div>
+
+                    <button type="submit" class="save-button w-100 mt-2">Save Product</button>
+                    <ValidationSummary />
+                </EditForm>
+            </div>
+
+            @if (showSubModal)
+            {
+                <div class="new-client-form shadow-sm" style="margin-top:20px; border: 2px solid #ff8c69; padding: 20px; border-radius: 8px; background: #fffaf9;">
+                    <h3 style="font-size: 1.2rem;">Manage @(isManagingCompany ? "Company" : "Category")</h3>
+                    <input type="text" class="form-control mb-2" @bind="subEditName" placeholder="Name" />
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-success btn-sm" @onclick="SaveSubItem">Save</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => showSubModal = false">Cancel</button>
+                        @if ((isManagingCompany && selectedCompanyId > 0) || (!isManagingCompany && selectedCategoryId > 0))
+                        {
+                            <button class="btn btn-outline-danger btn-sm" @onclick="() => isShowConfirmDeleteSub = true">Delete Selected</button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    @* מודאלים של אישור מחיקה *@
+    @if (isShowConfirmDeleteProduct)
+    {
+        <div class="confirm-overlay">
+            <div class="confirm-box">
+                <h3>⚠️ ARE YOU SURE?</h3>
+                <p>Are you sure you want to delete <strong>@productToDelete.Name</strong>?</p>
+                <div class="confirm-buttons">
+                    <button class="yes-button" @onclick="ConfirmDeleteProduct">YES, DELETE</button>
+                    <button class="no-button" @onclick="() => isShowConfirmDeleteProduct = false">CANCEL</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (isShowConfirmDeleteSub)
+    {
+        <div class="confirm-overlay">
+            <div class="confirm-box">
+                <h3>⚠️ DELETE ITEM?</h3>
+                <p>Are you sure you want to remove this @(isManagingCompany ? "Company" : "Category")?</p>
+                <div class="confirm-buttons">
+                    <button class="yes-button" @onclick="DeleteSubItem">YES, REMOVE</button>
+                    <button class="no-button" @onclick="() => isShowConfirmDeleteSub = false">CANCEL</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<Product>? allProducts;
+    private List<Product> filteredProducts = new();
+    private List<Company> allCompanies = new();
+    private List<Category> allCategories = new();
+
+    private Product editProduct = new Product();
+    private int selectedCompanyId = -1;
+    private int selectedCategoryId = -1;
+
+    private string filterName = "";
+    private int filterCompanyId = 0;
+    private int filterCategoryId = 0;
+    private bool showFilter = false;
+
+    private bool isShowPageMessage = false;
+    private string pageMessage = "";
+
+    private bool showSubModal = false;
+    private bool isManagingCompany = true;
+    private string subEditName = "";
+    private bool isShowConfirmDeleteSub = false;
+    private bool isShowConfirmDeleteProduct = false;
+    private Product productToDelete = new Product();
+
+    public string CurFolder4Display => $"{FileService.Folder4Display}/Products";
+
+    protected override async Task OnInitializedAsync() => await RefreshData();
+
+    private async Task RefreshData()
+    {
+        allProducts = await ProductService.Read();
+        allCompanies = await CompanyService.Read();
+        allCategories = await CategoryService.Read();
+        Filter();
+    }
+
+    private void Filter()
+    {
+        filteredProducts = allProducts?.Where(p =>
+            (string.IsNullOrEmpty(filterName) || p.Name.Contains(filterName, StringComparison.OrdinalIgnoreCase)) &&
+            (filterCompanyId == 0 || p.Company?.Id == filterCompanyId) &&
+            (filterCategoryId == 0 || p.Category?.Id == filterCategoryId)
+        ).ToList() ?? new List<Product>();
+    }
+
+    private void ClearFilters() { filterName = ""; filterCompanyId = 0; filterCategoryId = 0; Filter(); }
+
+    private void EditProduct(Product p)
+    {
+        editProduct = new Product(p.Id, p.Name, p.Category, p.Company, p.Price,p.Description, p.Picture);
+        selectedCompanyId = p.Company?.Id ?? -1;
+        selectedCategoryId = p.Category?.Id ?? -1;
+    }
+
+    private async Task SaveProduct()
+    {
+        if (selectedCompanyId < 1 || selectedCategoryId < 1) { await ShowMessage("Company and Category required"); return; }
+        editProduct.Company = allCompanies.FirstOrDefault(c => c.Id == selectedCompanyId);
+        editProduct.Category = allCategories.FirstOrDefault(c => c.Id == selectedCategoryId);
+
+        string msg = await (editProduct.Id == 0 ? ProductService.Create(editProduct) : ProductService.Update(editProduct))
+                     ? "Product saved successfully" : "Error saving product";
+
+        editProduct = new Product(); selectedCompanyId = -1; selectedCategoryId = -1;
+        await RefreshData(); await ShowMessage(msg);
+    }
+
+    private async Task HandleSelectedFile(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file != null)
+        {
+            editProduct.Picture = await FileService.SaveFileAsync(file, "Products", editProduct.Picture);
+        }
+    }
+
+    private void ShowConfirmDeleteProduct(Product product) { productToDelete = product; isShowConfirmDeleteProduct = true; }
+    private async Task ConfirmDeleteProduct()
+    {
+        await ProductService.Delete(productToDelete.Id);
+        isShowConfirmDeleteProduct = false;
+        await RefreshData();
+        await ShowMessage("Product deleted");
+    }
+
+    private void OpenSubModal(bool isCompany, bool open)
+    {
+        isManagingCompany = isCompany; showSubModal = open; isShowConfirmDeleteSub = false;
+        subEditName = isCompany ? allCompanies.FirstOrDefault(c => c.Id == selectedCompanyId)?.Name ?? ""
+                                : allCategories.FirstOrDefault(c => c.Id == selectedCategoryId)?.Name ?? "";
+    }
+
+    private async Task SaveSubItem()
+    {
+        if (string.IsNullOrWhiteSpace(subEditName)) return;
+        bool res = isManagingCompany ? await CompanyService.Create(new Company(0, subEditName)) : await CategoryService.Create(new Category(0, subEditName));
+        if (res) { showSubModal = false; await RefreshData(); await ShowMessage("Item Saved"); }
+    }
+
+    private async Task DeleteSubItem()
+    {
+        int idToDelete = isManagingCompany ? selectedCompanyId : selectedCategoryId;
+        bool inUse = isManagingCompany ? allProducts.Any(p => p.Company?.Id == idToDelete) : allProducts.Any(p => p.Category?.Id == idToDelete);
+        if (inUse) { await ShowMessage("Cannot delete: Linked to products!"); isShowConfirmDeleteSub = false; return; }
+        if (isManagingCompany) await CompanyService.Delete(idToDelete); else await CategoryService.Delete(idToDelete);
+        showSubModal = false; isShowConfirmDeleteSub = false; await RefreshData(); await ShowMessage("Deleted");
+    }
+
+    private async Task ShowMessage(string message)
+    {
+        pageMessage = message; isShowPageMessage = true; StateHasChanged();
+        await Task.Delay(3000); isShowPageMessage = false; StateHasChanged();
+    }
+    private void ClearMessage() => isShowPageMessage = false;
+}

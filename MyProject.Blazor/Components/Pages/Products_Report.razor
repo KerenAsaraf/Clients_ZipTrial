@@ -1,0 +1,140 @@
+﻿@page "/products-report"
+@using Clients.Model
+@using Clients.Blazor.Services
+@using Products.Model;
+
+@inject CategoryService CategoryService
+@inject CompanyService CompanyService
+@inject ProductService ProductService
+
+@inject IJSRuntime JSRuntime
+
+@rendermode InteractiveServer
+
+<div class="report-container">
+    <h1>Filter</h1>
+
+    <h3>Product Report</h3>
+
+    @if (products == null || !products.Any())
+    {
+        <div class="alert alert-warning">No products available in the list.</div>
+    }
+    else
+    {
+        <table class="product-table">
+            <thead>
+                <tr>
+                    @* הוספת מזהה ידנית כי הוא לא ב-Enum המיון *@
+                    <th>Id</th>
+
+                    @* לולאה על ערכי ה-Enum ליצירת כותרות הטבלה *@
+                    @foreach (Column curColumn in Enum.GetValues(typeof(Column)))
+                    {
+                        <th @onclick="() => Sort(curColumn)" style="cursor:pointer;">
+                            @curColumn
+                            @if (currentSortColumn == curColumn)
+                            {
+                                <span>@(isAscending ? " ↑" : " ↓")</span>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in products)
+                {
+                    <tr>
+                        <td>@p.Id</td>
+                        <td><strong>@p.Name</strong></td>
+                        <td>
+                            <span class="info-badge">@(p.Category?.Name ?? "N/A")</span>
+                        </td>
+                        <td>
+                            <span class="info-badge">@(p.Company?.Name ?? "N/A")</span>
+                        </td>
+                        <td class="price-text">$@p.Price</td>
+                        @* הוספת עמודת Stock בהתאם ל-Enum *@
+                        <td>@p.Description</td> @* הערה: במידה ואין Count במודל, השתמשי במאפיין אחר או הוסיפי Count *@
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="report-container">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1>Product Report</h1>
+        <button class="btn btn-secondary hideOnPrint" @onclick="PrintReport">
+            🖨️ Print Report
+        </button>
+    </div>
+
+</div>
+
+@code {
+    private List<Product> products = new();
+
+    // הגדרת ה-Enum לפי הנחיות המורה
+    private enum Column
+    {
+        Name,
+        Category,
+        Company,
+        Price
+    }
+
+    // משתני המיון
+    private Column currentSortColumn = Column.Name;
+    private bool isAscending = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        products = await ProductService.Read();
+        // מיון ראשוני לפי ברירת המחדל
+        await Sort(currentSortColumn);
+    }
+
+    // פעולת המיון לפי הנחיות המורה
+    private async Task Sort(Column curColumn)
+    {
+        // Check if the clicked column is the same as the current one; toggle direction
+        if (currentSortColumn == curColumn)
+        {
+            isAscending = !isAscending;
+        }
+        else
+        {
+            currentSortColumn = curColumn;
+            isAscending = true; // Default to ascending if it's a new column
+        }
+
+        // Sort products based on column and direction using switch
+        switch (currentSortColumn)
+        {
+
+            case Column.Name:
+                products = isAscending ? products.OrderBy(p => p.Name).ToList()
+                                     : products.OrderByDescending(p => p.Name).ToList();
+                break;
+            case Column.Category:
+                products = isAscending ? products.OrderBy(p => p.Category?.Name).ToList()
+                                     : products.OrderByDescending(p => p.Category?.Name).ToList();
+                break;
+            case Column.Company:
+                products = isAscending ? products.OrderBy(p => p.Company?.Name).ToList()
+                                     : products.OrderByDescending(p => p.Company?.Name).ToList();
+                break;
+            case Column.Price:
+                products = isAscending ? products.OrderBy(p => p.Price).ToList()
+                                     : products.OrderByDescending(p => p.Price).ToList();
+                break;
+        }
+    }
+
+    private async Task PrintReport()
+    {
+        await JSRuntime.InvokeVoidAsync("window.print");
+    }
+}

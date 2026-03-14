@@ -1,0 +1,175 @@
+﻿@page "/orders-report"
+@using Clients.Model
+@using Clients.Blazor.Services
+@using Products.Model;
+@inject OrderService OrderService
+@inject IJSRuntime JSRuntime
+
+@rendermode InteractiveServer
+
+<style>
+    /* התאמת העיצוב לשפה של דוח המוצרים */
+    .report-container {
+        direction: ltr;
+        text-align: left;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        padding: 20px;
+    }
+
+    .order-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+        background-color: white;
+    }
+
+        .order-table th, .order-table td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+
+        .order-table thead {
+            background-color: #343a40;
+            color: white;
+        }
+
+        .order-table tbody tr:nth-child(even) {
+            background-color: #f8f9fa;
+        }
+
+        .order-table tbody tr:hover {
+            background-color: #f1f1f1;
+        }
+
+    .sort-icon {
+        font-size: 0.8em;
+        margin-left: 5px;
+    }
+
+    @@media print {
+        .hideOnPrint
+
+    {
+        display: none;
+    }
+
+    }
+</style>
+
+<div class="report-container">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1>Orders Report</h1>
+        <button class="btn btn-secondary hideOnPrint" @onclick="PrintReport">
+            🖨️ Print Report
+        </button>
+    </div>
+
+    <h3>Orders Statistics per Month</h3>
+
+    @if (ordersList == null)
+    {
+        <div class="alert alert-info">Loading orders...</div>
+    }
+    else if (!ordersList.Any())
+    {
+        <div class="alert alert-warning">No order data found.</div>
+    }
+    else
+    {
+        <table class="order-table">
+            <thead>
+                <tr>
+                    @foreach (OrderColumn col in Enum.GetValues(typeof(OrderColumn)))
+                    {
+                        <th @onclick="() => Sort(col)" style="cursor:pointer; user-select: none;">
+                            @col.ToString()
+                            @if (currentSortColumn == col)
+                            {
+                                <span class="sort-icon">@(isAscending ? "↑" : "↓")</span>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in ordersList)
+                {
+                    <tr>
+                        <td><strong>@entry.Month</strong></td>
+                        <td>@entry.Count</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    // מחלקה פנימית עזר כדי להקל על המיון (במקום Dictionary)
+    private class OrderEntry
+    {
+        public string Month { get; set; }
+        public int Count { get; set; }
+    }
+
+    private List<OrderEntry> ordersList;
+
+    private enum OrderColumn
+    {
+        Month,
+        Count
+    }
+
+    private OrderColumn currentSortColumn = OrderColumn.Month;
+    private bool isAscending = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var allOrders = await OrderService.Read();
+            var dict = OrderService.ToDictionary(allOrders);
+
+            // המרה לרשימה כדי שנוכל למיין בקלות
+            ordersList = dict.Select(kvp => new OrderEntry { Month = kvp.Key, Count = kvp.Value }).ToList();
+
+            await Sort(currentSortColumn);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading orders: " + ex.Message);
+            ordersList = new List<OrderEntry>();
+        }
+    }
+
+    private async Task Sort(OrderColumn col)
+    {
+        if (currentSortColumn == col)
+        {
+            isAscending = !isAscending;
+        }
+        else
+        {
+            currentSortColumn = col;
+            isAscending = true;
+        }
+
+        switch (currentSortColumn)
+        {
+            case OrderColumn.Month:
+                ordersList = isAscending ? ordersList.OrderBy(o => o.Month).ToList()
+                                         : ordersList.OrderByDescending(o => o.Month).ToList();
+                break;
+            case OrderColumn.Count:
+                ordersList = isAscending ? ordersList.OrderBy(o => o.Count).ToList()
+                                         : ordersList.OrderByDescending(o => o.Count).ToList();
+                break;
+        }
+    }
+
+    private async Task PrintReport()
+    {
+        await JSRuntime.InvokeVoidAsync("window.print");
+    }
+}

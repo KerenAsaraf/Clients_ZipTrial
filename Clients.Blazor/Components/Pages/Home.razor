@@ -1,0 +1,425 @@
+﻿@page "/"
+@using Model
+@using Clients.Blazor.Services
+@using Products.Model;
+
+@rendermode InteractiveServer
+
+@inject ClientService ClientService
+@inject CityService CityService
+@inject CategoryService CategoryService
+@inject CompanyService CompanyService
+@inject ProductService ProductService
+@inject OrderService OrderService
+
+
+<style>
+    /* הודעות הצלחה/שגיאה צפות */
+    .floating-alert {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10000;
+        padding: 15px 30px;
+        border-radius: 8px;
+        color: white;
+        font-weight: bold;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .alert-success-custom {
+        background-color: #28a745;
+        border: 1px solid #1e7e34;
+    }
+
+    .alert-danger-custom {
+        background-color: #dc3545;
+        border: 1px solid #bd2130;
+    }
+
+    /* עיצוב מודאל אישור מחיקה בולט במרכז */
+    .confirm-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.6);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 11000;
+    }
+
+    .confirm-box {
+        background: white;
+        padding: 30px;
+        border-radius: 12px;
+        border: 4px solid #dc3545; /* אדום בולט */
+        text-align: center;
+        max-width: 450px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    }
+
+        .confirm-box h3 {
+            color: #dc3545; /* כותרת אדומה */
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+    .confirm-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 15px;
+    }
+
+    .yes-button {
+        background-color: #dc3545;
+        color: white;
+        border: none;
+        padding: 10px 25px;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+
+    .no-button {
+        background-color: #6c757d;
+        color: white;
+        border: none;
+        padding: 10px 25px;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+</style>
+
+@if (items != null)
+{
+    @if (isShowPageMessage)
+    {
+        <div class="floating-alert @(pageMessage.Contains("Error") || pageMessage.Contains("Cannot") || pageMessage.Contains("required") ? "alert-danger-custom" : "alert-success-custom")">
+            <span>@pageMessage</span>
+            <button type="button" class="btn-close btn-close-white" @onclick="ClearMessage"></button>
+        </div>
+    }
+
+    <div class="header-section">
+        <h1 class="page-title">Client List</h1>
+        <div class="client-count-display">
+            Total Clients: <span class="client-count">@filteredItems.Count</span>
+            Total Orders: <span class="order-count">@orders.Count</span>
+
+        </div>
+    </div>
+
+    <div class="content-wrapper">
+        <div class="main-content-left">
+            <div class="filter-section">
+                <button class="filter-toggle-button" @onclick="ToggleFilterVisibility">
+                    <span class="filter-icon">🔍</span>
+                    <span class="filter-text">Filter Clients</span>
+                </button>
+
+                @if (showFilter)
+                {
+                    <div class="filter-controls">
+                        <input type="text" class="form-control mb-2" placeholder="Filter by first name"
+                               @bind="filterFirstName" @bind:event="oninput" @bind:after="Filter" />
+                        <input type="text" class="form-control mb-2" placeholder="Filter by last name"
+                               @bind="filterLastName" @bind:event="oninput" @bind:after="Filter" />
+                        <div class="age-filter-group">
+                            <label for="minAgeInput">Min Age:</label>
+                            <input id="minAgeInput" type="number" class="form-control"
+                                   @bind="filterMinAge" @bind:event="oninput" @bind:after="Filter" />
+                            <label for="maxAgeInput">Max Age:</label>
+                            <input id="maxAgeInput" type="number" class="form-control"
+                                   @bind="filterMaxAge" @bind:event="oninput" @bind:after="Filter" />
+                        </div>
+                        <button class="clear-filters-button" @onclick="ClearFilters">Clear Filters</button>
+                    </div>
+                }
+            </div>
+
+            <hr class="divider" />
+
+            <ul class="client-list">
+                @foreach (var curClient in filteredItems)
+                {
+                    <li class="client-item">
+                        <div class="client-name-card">@curClient.FirstName @curClient.LastName</div>
+                        <div class="client-details">
+                            <span class="detail-row"><span class="detail-label">ID:</span><span class="detail-value">@curClient.Id</span></span>
+                            <span class="detail-row"><span class="detail-label">Age:</span><span class="detail-value">@curClient.Age</span></span>
+                            <span class="detail-row"><span class="detail-label">Email:</span><span class="detail-value">@curClient.Email</span></span>
+                            <span class="detail-row"><span class="detail-label">City:</span><span class="detail-value">@curClient.City?.Name</span></span>
+                        </div>
+                        <div class="client-actions">
+                            <button class="edit-button" @onclick="() => EditClient(curClient)">✏️ Edit</button>
+                            <button class="delete-button" @onclick="() => ShowConfirmDelete(curClient)">🗑️ Delete</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+
+        <div class="add-edit-section">
+            <h2 class="section-title">Add/Edit Client</h2>
+            <div class="client-form-container">
+                <EditForm Model="editClient" OnValidSubmit="Save" class="client-form">
+                    <DataAnnotationsValidator />
+                    <div class="form-field"><InputText @bind-Value="editClient.FirstName" placeholder="First Name" /></div>
+                    <div class="form-field"><InputText @bind-Value="editClient.LastName" placeholder="Last Name" /></div>
+                    <div class="form-field age-field">
+                        <span class="input-hint-label"> (Birth Year)</span>
+                        <InputNumber @bind-Value="editClient.BirthYear" placeholder="0" />
+                    </div>
+                    <div class="form-field"><InputText @bind-Value="editClient.Email" placeholder="Email" /></div>
+                    <div class="form-field d-flex gap-2 align-items-center mb-3">
+                        <InputSelect @bind-Value="selectedCityId" class="form-select">
+                            @if (cities != null)
+                            {
+                                <option value="-1" disabled selected> Select a city</option>
+                                @foreach (var city in cities)
+                                {
+                                    <option value="@city.Id">@city.Name</option>
+                                }
+                            }
+                        </InputSelect>
+                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" @onclick="() => ShowCityModal(true)">Add city</button>
+                    </div>
+                    <button type="submit" class="save-button w-100">Save Client</button>
+                    <ValidationSummary class="validation-summary" />
+                </EditForm>
+            </div>
+
+            @if (isShowCityModal)
+            {
+                <div class="new-client-form shadow-sm" style="margin-top:20px; border: 2px solid #ff8c69; padding: 20px; border-radius: 8px; background-color: #f8f9fa;">
+                    <h3>Add New City</h3>
+                    <EditForm Model="editCity" OnValidSubmit="SaveCity">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label font-weight-bold">Name: </label>
+                            <InputText @bind-Value="editCity.Name" placeholder="City Name" class="form-control" />
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-success">Save</button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => isShowCityModal = false">Cancel</button>
+                            <button type="button" class="btn btn-outline-danger" @onclick="() => ShowConfirmDeleteCity(editCity)">Delete</button>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+        </div>
+    </div>
+
+    @* מודאל אישור מחיקת לקוח *@
+    @if (isShowConfirmDelete)
+    {
+        <div class="confirm-overlay">
+            <div class="confirm-box">
+                <h3>⚠️ Warning!</h3>
+                <p>Are you sure you want to delete <strong>@clientToDelete.FirstName @clientToDelete.LastName</strong>?</p>
+                <div class="confirm-buttons">
+                    <button class="yes-button" @onclick="ConfirmDelete">Yes, Delete</button>
+                    <button class="no-button" @onclick="CancelDelete">Cancel</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @* מודאל אישור מחיקת עיר *@
+    @if (isShowConfirmDeleteCity)
+    {
+        <div class="confirm-overlay">
+            <div class="confirm-box">
+                <h3>⚠️ Delete City?</h3>
+                <p>Are you sure you want to delete <strong>@cityToDelete.Name</strong>?</p>
+                <div class="confirm-buttons">
+                    <button class="yes-button" @onclick="ConfirmDeleteCity">Yes, Delete</button>
+                    <button class="no-button" @onclick="CancelDeleteCity">Cancel</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+else
+{
+    <p>Loading...</p>
+}
+
+@code {
+    private List<Client>? items;
+    private List<Client> filteredItems = new();
+    private Client editClient = new Client();
+    private List<City>? cities;
+    private List<Product>? products;
+    private List<Company>? companies;
+    private List<Category>? categories;
+    private int selectedCityId;
+
+    private List<Order>? orders;
+
+
+    private bool IsCityInUse => items?.Any(client => client.City.Id == cityToDelete.Id) ?? false;
+    private bool IsCityEditMode => selectedCityId > 0;
+
+    private City cityToDelete = new City();
+    private bool isShowConfirmDeleteCity = false;
+    private List<string> moreValidations = new List<string>();
+
+    private Client clientToDelete = new Client();
+    private bool isShowConfirmDelete = false;
+    private bool showFilter = false;
+
+    private string filterFirstName = string.Empty;
+    private string filterLastName = string.Empty;
+    private int filterMinAge = 0;
+    private int filterMaxAge = 0;
+
+    private bool isShowPageMessage = false;
+    private string pageMessage = "";
+
+    private async Task ShowMessage(string message)
+    {
+        pageMessage = message;
+        isShowPageMessage = true;
+        StateHasChanged();
+        await Task.Delay(3000);
+        isShowPageMessage = false;
+        StateHasChanged();
+    }
+
+    private void ClearMessage() { isShowPageMessage = false; pageMessage = ""; }
+
+    private City editCity = new City();
+    private bool isShowCityModal = false;
+
+    private async Task SaveCity()
+    {
+        string msg = "";
+        if (IsCityEditMode)
+        {
+            if (await CityService.Update(editCity)) msg = "City was changed";
+            else msg = "Error update City";
+        }
+        else
+        {
+            if (await CityService.Create(editCity)) msg = "City was added";
+            else msg = "Error adding City";
+        }
+        cities = await CityService.Read();
+        selectedCityId = -1;
+        isShowCityModal = false;
+        await ShowMessage(msg);
+    }
+
+    private void ShowCityModal(bool isShow)
+    {
+        isShowCityModal = isShow;
+        if (IsCityEditMode)
+        {
+            foreach (var city in cities) if (city.Id == selectedCityId) { editCity = city; return; }
+        }
+        else editCity = new City(-1, "");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = await ClientService.Read();
+        filteredItems = new List<Client>(items);
+        cities = await CityService.Read();
+        selectedCityId = -1;
+        products = await ProductService.Read();
+        companies = await CompanyService.Read();
+        categories = await CategoryService.Read();
+        orders = await OrderService.Read();
+
+    }
+
+    private void EditClient(Client curClient)
+    {
+        editClient = new Client(curClient.Id, curClient.FirstName, curClient.LastName, curClient.BirthYear, curClient.Email, curClient.City);
+        selectedCityId = editClient.City.Id;
+    }
+
+    private async Task Save()
+    {
+        moreValidations = new List<string>();
+        if (selectedCityId < 1) moreValidations.Add("City is required");
+        if (moreValidations.Count > 0) return;
+
+        string msg = "";
+        editClient.City = cities?.FirstOrDefault(c => c.Id == selectedCityId);
+        if (editClient.Id == 0)
+        {
+            if (await ClientService.Create(editClient)) msg = "Client was added";
+            else msg = "Error adding Client";
+        }
+        else
+        {
+            if (await ClientService.Update(editClient)) msg = "Client was Updated";
+            else msg = "Error Updating Client";
+        }
+        ClearForm();
+        items = await ClientService.Read();
+        filteredItems = items;
+        await ShowMessage(msg);
+    }
+
+    private void ResetForm() { editClient = new Client(); StateHasChanged(); }
+    private void ShowConfirmDelete(Client curClient) { clientToDelete = curClient; isShowConfirmDelete = true; }
+    private void CancelDelete() { clientToDelete = new Client(); isShowConfirmDelete = false; }
+
+    private async Task ConfirmDelete()
+    {
+        await ClientService.Delete(clientToDelete.Id);
+        isShowConfirmDelete = false;
+        items = await ClientService.Read();
+        Filter();
+        await ShowMessage("Client deleted successfully");
+    }
+
+    private void ClearForm() { editClient = new Client(); selectedCityId = -1; }
+
+    private async Task ConfirmDeleteCity()
+    {
+        if (IsCityInUse)
+        {
+            isShowConfirmDeleteCity = false;
+            await ShowMessage("Cannot delete a city in use");
+            return;
+        }
+        string msg = "";
+        if (await CityService.Delete(cityToDelete.Id))
+        {
+            msg = "City was deleted";
+            cities = await CityService.Read();
+        }
+        else msg = "Error deleting city";
+
+        isShowConfirmDeleteCity = false;
+        isShowCityModal = false;
+        await ShowMessage(msg);
+    }
+
+    private void ShowConfirmDeleteCity(City curCity) { cityToDelete = curCity; isShowConfirmDeleteCity = true; }
+    private void CancelDeleteCity() { cityToDelete = new City(); isShowConfirmDeleteCity = false; }
+    private void ClearFilters() { filterFirstName = filterLastName = string.Empty; filterMinAge = filterMaxAge = 0; Filter(); }
+
+    private void Filter()
+    {
+        filteredItems = items?.Where(c =>
+            (string.IsNullOrEmpty(filterFirstName) || c.FirstName.Contains(filterFirstName, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterLastName) || c.LastName.Contains(filterLastName, StringComparison.OrdinalIgnoreCase)) &&
+            (filterMinAge <= 0 || c.Age >= filterMinAge) &&
+            (filterMaxAge <= 0 || c.Age <= filterMaxAge)
+        ).ToList() ?? new List<Client>();
+    }
+
+    private void ToggleFilterVisibility() => showFilter = !showFilter;
+}
